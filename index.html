@@ -1,0 +1,337 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>مزرعتي 3D — دمج موديلات الحيوانات V22</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;font-family:Tahoma,Arial,sans-serif;background:#9bd9ef;color:#49351e}#game{position:fixed;inset:0}canvas{display:block;width:100%;height:100%;touch-action:none}.top{position:absolute;top:env(safe-area-inset-top,8px);left:8px;right:8px;display:flex;justify-content:space-between;gap:5px;pointer-events:none}.pill{background:#fff1bd;border:3px solid #98703b;border-radius:22px;padding:7px 9px;font-weight:bold;font-size:12px;box-shadow:0 3px 0 #c28b3e;white-space:nowrap}.hint{position:absolute;top:62px;left:50%;transform:translateX(-50%);background:#fff6d9;border:3px solid #98703b;border-radius:22px;padding:8px 12px;font-size:12px;width:max-content;max-width:92vw;line-height:1.5;text-align:center}.clock{position:absolute;top:124px;left:50%;transform:translateX(-50%);border:3px solid #98703b;background:#fff1bd;color:#49351e;border-radius:22px;padding:7px 14px;font-weight:bold;font-size:13px;box-shadow:0 3px 0 #c28b3e}.controls{position:absolute;left:12px;bottom:86px;display:flex;flex-direction:column;gap:8px}.controls button,.bottom button{border:3px solid #98703b;background:#fff0b9;color:#382b1b;border-radius:14px;font-weight:bold;box-shadow:0 3px 0 #c18a3d;min-width:48px;min-height:48px;font-size:21px}.bottom{position:absolute;bottom:0;left:0;right:0;padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;background:linear-gradient(#ffe88d,#efb936);border-top:5px solid #9a6b32}.bottom button{flex:1;font-size:12px;min-height:48px;padding:3px 2px}.animalPanel{position:absolute;left:50%;transform:translateX(-50%);bottom:78px;display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;width:94%;z-index:4;pointer-events:auto}.animalPanel button{border:2px solid #98703b;background:#fff3c8;color:#49351e;border-radius:16px;padding:8px 11px;font-weight:bold;font-size:12px;box-shadow:0 3px 0 #c18a3d}.animalPanel button.active{background:#f2c34c;border-color:#754a20}.animalPanel .exit{background:#e7f3d1}.toast{position:absolute;bottom:128px;left:50%;transform:translateX(-50%);background:#fff4cc;border:2px solid #986b35;border-radius:18px;padding:9px 14px;font-size:13px;display:none;white-space:nowrap;z-index:5}
+</style>
+</head>
+<body><div id="game"></div>
+<div class="top"><div class="pill">⭐ المستوى 2</div><div class="pill">⚡ 13/40</div><div class="pill">🪙 32</div><div class="pill">📦 0</div></div>
+<div class="hint" id="hint">V22 • موديلات GLB حقيقية للحيوانات الأربعة</div>
+<button class="clock" id="clock">☀️ 08:00 • سرعة ×1</button>
+<div class="controls"><button id="zoomIn">＋</button><button id="zoomOut">－</button><button id="home">⌂</button></div>
+<div class="animalPanel" id="animalPanel"><button data-animal="cow">🐄 البقرة</button><button data-animal="sheep">🐑 الخروف</button><button data-animal="goat">🐐 الماعز</button><button data-animal="chicken">🐔 الدجاج</button><button class="exit" id="exitFocus">↩ المزرعة</button></div><div class="toast" id="toast"></div>
+<div class="bottom"><button data-tab="الزراعة">🌱 الزراعة</button><button data-tab="الحيوانات">🐮 الحيوانات</button><button data-tab="المصنع">🏭 المصنع</button><button data-tab="المخزن">📦 المخزن</button><button data-tab="المتجر">🛒 المتجر</button></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+(()=>{
+const root=document.getElementById('game');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9ddcf0);scene.fog=new THREE.Fog(0x9ddcf0,48,105);
+const camera=new THREE.PerspectiveCamera(48,innerWidth/innerHeight,.1,160);let target=new THREE.Vector3(0,.55,-.4),radius=28,azimuth=3*Math.PI/4,polar=.88;
+const renderer=new THREE.WebGLRenderer({antialias:true});renderer.setPixelRatio(Math.min(devicePixelRatio,1.25));renderer.setSize(innerWidth,innerHeight);renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;root.appendChild(renderer.domElement);
+const hemi=new THREE.HemisphereLight(0xffffff,0x66864b,1.65);scene.add(hemi);const sun=new THREE.DirectionalLight(0xfff0d4,2.25);sun.position.set(-14,23,12);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);sun.shadow.camera.left=-24;sun.shadow.camera.right=24;sun.shadow.camera.top=24;sun.shadow.camera.bottom=-24;sun.shadow.bias=-.0003;scene.add(sun);
+const mat=(c,r=.88)=>new THREE.MeshStandardMaterial({color:c,roughness:r});
+const M={grass:mat(0x76c84c),edge:mat(0x397e32),soil:mat(0x80502e),soil2:mat(0x99613a),wood:mat(0x87502b),woodLight:mat(0xb77b42),cream:mat(0xffe4ad),red:mat(0xc94a37),roof:mat(0x315e8c),leaf:mat(0x258b3d),leaf2:mat(0x48ad48),white:mat(0xf8f2df),black:mat(0x252a27),pink:mat(0xe98a9c),gold:mat(0xe9bd50),stone:mat(0x9b9a86),water:new THREE.MeshStandardMaterial({color:0x5db8d7,roughness:.25,metalness:.08})};
+const farmLamps=[],blades=[],animals=[],cropPlants=[];
+function mesh(g,m,x,y,z,p=scene){let o=new THREE.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;p.add(o);return o}function box(x,y,z,a,b,c,m,p=scene){return mesh(new THREE.BoxGeometry(a,b,c),m,x,y,z,p)}function sph(x,y,z,r,m,p=scene){return mesh(new THREE.SphereGeometry(r,18,14),m,x,y,z,p)}
+function group(x=0,y=0,z=0){let g=new THREE.Group();g.position.set(x,y,z);scene.add(g);return g}
+// Large raised, beveled farm island with clean border
+box(0,-.45,0,23,.62,19,M.edge);box(0,-.12,0,22.65,.24,18.65,M.grass);
+// subtle outer lawn
+box(0,-.82,0,150,.18,150,mat(0x9bdc78));
+// stone-edged main lanes and branching paths
+function path(x,z,w,l,rot=0){let g=new THREE.Group();g.position.set(x,.035,z);g.rotation.y=rot;scene.add(g);box(0,0,0,w,.075,l,mat(0xb99866),g);for(let i=-Math.floor(l/1.25);i<=Math.floor(l/1.25);i++){let peb=sph((Math.random()-.5)*w*.65,.06,i*1.25,.045,M.cream,g);peb.scale.set(1,.35,1)}return g}
+path(0,5.7,1.35,5.5);path(-2.5,1.3,1.15,7.2,-.62);path(4.3,-1.1,1.1,6.5,.58);path(-.3,-5.8,8.8,.95,.05);
+// Crop district: 20 distinct plots with furrows, planted rows and varied growth
+const cropCols=5,cropRows=4;for(let r=0;r<cropRows;r++)for(let c=0;c<cropCols;c++){
+ const x=-4.85+c*1.95,z=-2.65+r*1.42;let plot=box(x,.075,z,1.78,.13,1.25,(r+c)%3?M.soil:M.soil2);plot.userData={type:'حقل',name:'قطعة زراعية'};
+ // furrows
+ for(let f=-1;f<=1;f++){let fur=box(x+f*.48,.148,z,.035,.012,1.06,mat(0x613b25));}
+ for(let row=-1;row<=1;row++)for(let col=0;col<3;col++){
+  let px=x+(col-1)*.47+(Math.random()-.5)*.08,pz=z+row*.34+(Math.random()-.5)*.06;let plant=new THREE.Group();plant.position.set(px,.16,pz);scene.add(plant);let h=.22+Math.random()*.12;mesh(new THREE.CylinderGeometry(.025,.04,h,7),mat(0x438b35),0,h/2,0,plant);for(let side of [-1,1]){let leaf=sph(side*.12,h*.65,0,.14,side<0?M.leaf:M.leaf2,plant);leaf.scale.set(1.35,.48,.7);leaf.rotation.z=side*.45;}if((r*cropCols+c)%6===0){let grain=sph(0,h+.12,0,.105,M.gold,plant);grain.scale.set(.65,1.5,.65)}cropPlants.push(plant);
+ }
+}
+// Decorative greenhouse, red barn, farmhouse, silo and windmill
+function roof(g,x,y,z,w,d,color){let r=mesh(new THREE.ConeGeometry(Math.max(w,d)*.72,.95,4),color,x,y,z,g);r.rotation.y=Math.PI/4;r.scale.set(1,.8,d/w);return r}
+function house(x,z){let g=group(x,.04,z);box(0,1.05,0,3.05,2.05,2.65,M.cream,g);roof(g,0,2.55,0,3.5,3,M.red);box(0,.75,1.36,.72,1.45,.12,M.wood,g);for(let xx of [-1,1]){box(xx,1.35,1.37,.55,.52,.12,M.roof,g);box(xx,1.35,1.45,.35,.34,.06,M.water,g)}box(-1.48,.28,1.36,.18,.16,.12,M.woodLight,g);g.userData={name:'البيت الرئيسي',type:'مبنى'};return g;}house(6.7,5.8);
+{let h=scene.children.find(o=>o.userData?.name==='البيت الرئيسي');if(h){for(let x of [-1.15,1.15]){box(x,1.35,1.43,.62,.65,.1,M.roof,h);box(x,1.35,1.5,.42,.44,.05,M.water,h);box(x,1.35,1.54,.05,.55,.04,M.cream,h);box(x,1.35,1.54,.52,.05,.04,M.cream,h)}box(0,2.1,1.4,2.7,.12,.12,M.woodLight,h);}}
+
+function barn(x,z){let g=group(x,.04,z);box(0,1.45,0,4.2,2.9,3.5,M.red,g);roof(g,0,3.25,0,4.8,4,M.roof);box(0,1.1,1.8,1.6,2.15,.14,M.wood,g);box(-.86,1.15,1.86,.13,2.25,.16,M.cream,g);box(.86,1.15,1.86,.13,2.25,.16,M.cream,g);for(let xx of [-1.35,1.35]){box(xx,2.05,1.78,.45,.42,.1,M.cream,g)}g.userData={name:'الحظيرة',type:'مبنى'};return g;}barn(-7,5.2);
+// Barn trim, timber framing, hay loft vent and sliding double doors
+{let b=scene.children.find(o=>o.userData?.name==='الحظيرة');if(b){for(let x of [-1.92,1.92])box(x,1.5,1.79,.12,2.75,.13,M.woodLight,b);box(0,2.78,1.79,2.9,.12,.13,M.woodLight,b);for(let x of [-.42,.42]){box(x,1.05,1.91,.78,1.95,.12,M.wood,b);box(x,1.05,1.99,.06,1.72,.04,M.woodLight,b)}box(0,2.45,1.82,.8,.38,.1,M.cream,b);}}
+
+function silo(x,z){let g=group(x,.04,z);mesh(new THREE.CylinderGeometry(.95,.95,3.5,16),mat(0xd8c9a0),0,1.75,0,g);mesh(new THREE.ConeGeometry(.98,.85,16),M.red,0,3.92,0,g);box(0,1.2,.97,.55,1.6,.08,M.wood,g);g.userData={name:'صومعة الحبوب',type:'مبنى'};return g;}silo(-9,-.1);
+function greenhouse(x,z){let g=group(x,.04,z);box(0,.85,0,3.7,1.7,3.2, new THREE.MeshStandardMaterial({color:0x9edbe0,transparent:true,opacity:.45,roughness:.25}),g);let frame=mat(0xe8e0c3);for(let xx of [-1.8,0,1.8])box(xx,.9,0,.09,1.85,3.3,frame,g);for(let zz of [-1.6,1.6])box(0,.9,zz,3.7,1.85,.09,frame,g);let roof2=mesh(new THREE.BoxGeometry(3.9,.1,3.5),new THREE.MeshStandardMaterial({color:0xbdebf0,transparent:true,opacity:.6}),0,1.82,0,g);g.userData={name:'الصوبة الزراعية',type:'مبنى'};return g;}greenhouse(8,-1.6);
+function windmill(x,z){let g=group(x,.04,z);mesh(new THREE.CylinderGeometry(.7,1.05,3.7,12),M.cream,0,1.85,0,g);mesh(new THREE.ConeGeometry(1.08,.78,12),M.red,0,4.05,0,g);let hub=new THREE.Group();hub.position.set(0,3.45,.86);g.add(hub);for(let i=0;i<4;i++){let blade=box(0,1.22,0,.24,2.45,.16,M.cream,hub);blade.rotation.z=i*Math.PI/2;box(0,2.1,.02,.34,.35,.19,M.woodLight,hub)}sph(0,0,0,.26,M.gold,hub);blades.push(hub);g.userData={name:'الطاحونة',type:'مبنى'};return g;}windmill(8,-6.2);
+// Orchard with layered canopies and visible fruit
+function tree(x,z,fruit=true){let g=group(x,.04,z);mesh(new THREE.CylinderGeometry(.18,.27,1.7,9),M.wood,0,.85,0,g);sph(0,2.05,0,1.05,M.leaf,g);sph(-.58,1.82,.18,.72,M.leaf2,g);sph(.58,1.85,-.12,.68,M.leaf,g);if(fruit)for(let i=0;i<5;i++){let a=i*1.25;sph(Math.cos(a)*.72,1.85+Math.sin(a)*.45,Math.sin(a)*.7,.105,M.red,g)}g.userData={name:'شجرة مثمرة',type:'عنصر'};return g;}tree(-9,-6);tree(-6,-7);tree(9,5.8);tree(9,3.4);tree(8,7.4);
+// Pond, stones and water lilies
+let pond=sph(-8, .08,-2.7,1,M.water);pond.scale.set(2.3,.12,1.35);for(let i=0;i<8;i++){let a=i*Math.PI/4;sph(-8+Math.cos(a)*2.15,.12,-2.7+Math.sin(a)*1.25,.18,M.stone).scale.set(1,.55,1)}for(let i=0;i<3;i++){let l=sph(-8+(i-1)*.65,.2,-2.7+(i%2)*.4,.22,M.leaf2);l.scale.set(1,.2,1)}
+// Animal paddock on the eastern side, with gate, feeding trough and water
+function fenceSegment(x,z,len,rot=0){let g=group(x,.04,z);g.rotation.y=rot;for(let y of [.48,.91])box(0,y,0,len,.085,.085,M.cream,g);for(let xx of [-len/2,0,len/2])box(xx,.40,0,.12,.78,.12,M.wood,g);return g;}
+fenceSegment(5.6,-4.2,5.4,0);fenceSegment(5.6,-8.8,5.4,0);fenceSegment(2.9,-6.5,4.6,Math.PI/2);fenceSegment(8.3,-6.5,4.6,Math.PI/2);
+function trough(x,z){let g=group(x,.04,z);box(0,.38,0,2,.48,.75,M.wood,g);box(0,.64,0,1.75,.07,.55,M.water,g);g.userData={name:'حوض مياه الحيوانات',type:'مرفق'};}trough(5.6,-7.3);
+// Premium stylized-realistic animal models V14: sculpted silhouettes, layered details and articulation
+function ell(parent,x,y,z,sx,sy,sz,material,seg=24){let o=mesh(new THREE.SphereGeometry(1,seg,18),material,x,y,z,parent);o.scale.set(sx,sy,sz);return o;}
+function curvedHorn(parent,points,radius,material){
+ const curve=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(p[0],p[1],p[2])));
+ const geometry=new THREE.TubeGeometry(curve,18,radius,8,false);
+ const horn=mesh(geometry,material,0,0,0,parent);
+ // Rounded horn tip and a slightly darker root give the horn a more natural silhouette.
+ const tip=points[points.length-1];
+ ell(parent,tip[0],tip[1],tip[2],radius*.72,radius*.72,radius*.72,material,12);
+ return horn;
+}
+function limb(parent,x,z,upper=.42,lower=.32,material=M.white,hoof=M.black){let g=new THREE.Group();g.position.set(x,.72,z);parent.add(g);let a=mesh(new THREE.CylinderGeometry(.105,.09,upper,12),material,0,-upper/2,0,g);let joint=ell(g,0,-upper,0,.105,.11,.105,material,14);let b=mesh(new THREE.CylinderGeometry(.075,.085,lower,12),material,0,-upper-lower/2,0,g);let h=mesh(new THREE.CylinderGeometry(.12,.14,.16,12),hoof,0,-upper-lower-.04,0,g);return {g,a,b,h};}
+function cow(x,z,s=1){
+ let g=group(x,.04,z);const hide=mat(0xf4f0e6),black=mat(0x202522),pink=mat(0xd98291),hoof=mat(0x302b28);
+ // Deep barrel, chest and shoulder create a recognisable dairy-cow silhouette.
+ let body=ell(g,-.05,1.05,0,1.28,.62,.51,hide,32);body.rotation.z=-.025;
+ ell(g,-.70,1.13,0,.48,.58,.50,hide,28);ell(g,.70,1.10,0,.48,.56,.49,hide,28);
+ // Irregular coat patches follow the curved flanks, rather than floating dots.
+ for(const side of [-1,1]){
+  let p=ell(g,-.58,1.34,side*.39,.36,.27,.13,black,22);p.rotation.z=.24;
+  p=ell(g,.12,.91,side*.48,.30,.22,.10,black,22);p.rotation.z=-.28;
+  p=ell(g,.63,1.28,side*.34,.20,.25,.12,black,20);p.rotation.z=.35;
+ }
+ // Neck slopes into a compact head with a broad, soft muzzle.
+ let neck=ell(g,.82,1.22,0,.34,.48,.32,hide,28);neck.rotation.z=-.34;
+ let head=new THREE.Group();head.position.set(1.02,1.52,0);g.add(head);
+ ell(head,.02,.03,0,.34,.36,.31,hide,28);
+ ell(head,.27,-.18,0,.24,.16,.24,pink,24);
+ for(const side of [-1,1]){
+  let ear=ell(head,-.12,.17,side*.34,.23,.105,.13,hide,20);ear.rotation.y=side*.22;ear.rotation.z=side*.18;
+  ell(head,-.10,.18,side*.405,.13,.065,.06,pink,16);
+  // eyes sit on both visible sides of the skull
+  ell(head,.12,.16,side*.294,.105,.12,.055,mat(0xfffaf0),18);
+  ell(head,.16,.16,side*.337,.052,.072,.03,black,16);
+  ell(head,.18,.19,side*.36,.018,.024,.012,mat(0xffffff),10);
+  curvedHorn(head,[[-.20,.27,side*.20],[-.29,.39,side*.22],[-.27,.52,side*.24],[-.16,.57,side*.25]],.065,mat(0xe5d8b9));
+  ell(head,.39,-.22,side*.12,.025,.02,.025,mat(0x744b46),12);
+ }
+ // Four articulated legs with knees and split-looking dark hooves.
+ let legs=[];
+ for(const xx of [-.73,.72])for(const zz of [-.34,.34]){
+  const leg=new THREE.Group();leg.position.set(xx,.72,zz);g.add(leg);
+  let upper=mesh(new THREE.CylinderGeometry(.105,.09,.43,14),hide,0,-.20,0,leg);
+  ell(leg,0,-.42,0,.105,.11,.105,hide,16);
+  mesh(new THREE.CylinderGeometry(.065,.075,.30,12),hide,0,-.58,0,leg);
+  mesh(new THREE.CylinderGeometry(.13,.15,.16,14),hoof,0,-.80,0,leg);
+  legs.push({g:leg});
+ }
+ // Udder and teats placed between hind legs; thin tail with dark tuft.
+ ell(g,-.65,.53,0,.29,.20,.25,mat(0xe5a1a9),22);
+ for(const xx of [-.78,-.53])for(const zz of [-.12,.12])mesh(new THREE.CylinderGeometry(.026,.032,.13,10),pink,xx,.39,zz,g);
+ let tail=new THREE.Group();tail.position.set(-1.12,1.30,0);g.add(tail);
+ let tailStem=mesh(new THREE.CylinderGeometry(.035,.05,.55,10),hide,0,-.25,0,tail);tailStem.rotation.z=-.32;
+ ell(tail,-.12,-.53,0,.075,.15,.075,black,16);
+ g.scale.setScalar(s);g.userData={name:'بقرة',type:'حيوان'};animals.push({g,phase:Math.random()*6,tail,legs,head,kind:'cow'});return g;
+}
+function sheep(x,z,s=.82){
+ let g=group(x,.04,z),wool=mat(0xf6f1e6),woolShade=mat(0xe7dfd0),face=mat(0xd8c5aa),hoof=mat(0x5c4538);
+ // Compact body under a continuous fleece silhouette.
+ ell(g,-.05,1.02,0,1.00,.53,.48,wool,30);
+ // Fleece is built from many small overlapping curls distributed over the back and sides.
+ for(let row=0;row<3;row++)for(let col=0;col<7;col++){
+  let xx=-.72+col*.22, yy=1.28-row*.22, zz=(row===1?0:(row===0?-.34:.34));
+  let curl=ell(g,xx,yy,zz,.135,.125,.145,(row+col)%5===0?woolShade:wool,14);curl.rotation.z=(col%2?-.18:.18);
+ }
+ for(let side of [-1,1])for(let i=0;i<5;i++){
+  let xx=-.65+i*.30, yy=.88+(i%2)*.20;
+  ell(g,xx,yy,side*.43,.13,.14,.11,(i%3===0?woolShade:wool),16);
+ }
+ // Narrow face, ears and small calm eyes; no oversized muzzle.
+ let neck=ell(g,.62,1.10,0,.34,.40,.30,face,24);neck.rotation.z=-.25;
+ let head=new THREE.Group();head.position.set(.83,1.30,0);g.add(head);
+ ell(head,.02,.02,0,.31,.36,.27,face,26);
+ ell(head,.22,-.17,0,.20,.13,.19,mat(0xc99591),20);
+ for(const side of [-1,1]){
+  let ear=ell(head,-.16,.08,side*.27,.25,.09,.11,face,18);ear.rotation.z=side*.15;
+  ell(head,.10,.12,side*.245,.075,.09,.035,mat(0x302c29),16);
+  ell(head,.12,.15,side*.27,.02,.025,.012,mat(0xffffff),10);
+ }
+ let legs=[];
+ for(const xx of [-.55,.48])for(const zz of [-.30,.30]){
+  let leg=new THREE.Group();leg.position.set(xx,.69,zz);g.add(leg);
+  mesh(new THREE.CylinderGeometry(.075,.07,.39,12),face,0,-.18,0,leg);
+  ell(leg,0,-.38,0,.08,.08,.08,face,14);
+  mesh(new THREE.CylinderGeometry(.06,.07,.25,12),face,0,-.53,0,leg);
+  mesh(new THREE.CylinderGeometry(.105,.12,.13,12),hoof,0,-.70,0,leg);
+  legs.push({g:leg});
+ }
+ let tail=new THREE.Group();tail.position.set(-.91,1.17,0);g.add(tail);ell(tail,-.12,-.12,0,.12,.20,.11,wool,16);
+ g.scale.setScalar(s);g.userData={name:'خروف',type:'حيوان'};animals.push({g,phase:Math.random()*6,tail,legs,head,kind:'sheep'});return g;
+}
+function goat(x,z,s=.82){
+ let g=group(x,.04,z),coat=mat(0xc8b18e),light=mat(0xe4d4b9),dark=mat(0x65432f),hoof=mat(0x49372d);
+ // Leaner torso, raised shoulders and a distinct sloping neck.
+ let body=ell(g,-.10,.98,0,1.02,.45,.40,coat,30);body.rotation.z=-.06;
+ ell(g,-.68,1.04,0,.34,.42,.39,light,24);
+ let neck=ell(g,.55,1.18,0,.31,.53,.29,coat,26);neck.rotation.z=-.32;
+ let head=new THREE.Group();head.position.set(.82,1.48,0);g.add(head);
+ ell(head,.02,.02,0,.29,.36,.25,coat,26);
+ ell(head,.23,-.14,0,.19,.13,.16,light,22);
+ ell(head,.36,-.12,-.105,.026,.018,.018,dark,10);ell(head,.36,-.12,.105,.026,.018,.018,dark,10);
+ for(const side of [-1,1]){
+  let ear=ell(head,-.08,.12,side*.27,.29,.085,.10,coat,18);ear.rotation.z=-.12;ear.rotation.y=side*.18;
+  ell(head,.10,.13,side*.225,.075,.09,.035,mat(0x2b2926),16);
+  ell(head,.12,.16,side*.25,.02,.025,.012,mat(0xffffff),10);
+  curvedHorn(head,[[-.12,.27,side*.16],[-.22,.48,side*.19],[-.25,.70,side*.22],[-.12,.88,side*.25],[.02,.91,side*.26]],.085,dark);
+ }
+ // Beard hangs from the jaw; short muzzle and nostrils distinguish the goat.
+ let beard=mesh(new THREE.ConeGeometry(.105,.34,12),dark,.20,-.38,0,head);beard.rotation.z=Math.PI;
+ ell(head,.39,-.18,.02,.035,.025,.04,dark,12);
+ let legs=[];
+ for(const xx of [-.62,.58])for(const zz of [-.27,.27]){
+  let leg=new THREE.Group();leg.position.set(xx,.68,zz);g.add(leg);
+  mesh(new THREE.CylinderGeometry(.075,.065,.40,12),light,0,-.18,0,leg);
+  ell(leg,0,-.39,0,.075,.08,.075,coat,14);
+  mesh(new THREE.CylinderGeometry(.055,.065,.26,12),light,0,-.53,0,leg);
+  mesh(new THREE.CylinderGeometry(.105,.12,.14,12),hoof,0,-.72,0,leg);
+  legs.push({g:leg});
+ }
+ let tail=new THREE.Group();tail.position.set(-.96,1.15,0);g.add(tail);mesh(new THREE.CylinderGeometry(.035,.05,.32,10),coat,0,-.13,0,tail).rotation.z=.35;
+ g.scale.setScalar(s);g.userData={name:'ماعز',type:'حيوان'};animals.push({g,phase:Math.random()*6,tail,legs,head,kind:'goat'});return g;
+}
+function chicken(x,z,s=.82){
+ let g=group(x,.04,z),feather=mat(0xf4f0e5),featherShade=mat(0xe4ddcf),comb=mat(0xb9362e),beak=mat(0xe3a72d),legMat=mat(0xc78a35);
+ // Rounded but bird-like body, upright neck and small head.
+ let body=ell(g,-.05,.57,0,.53,.34,.29,feather,28);body.rotation.z=-.10;
+ let breast=ell(g,.25,.60,0,.24,.26,.22,feather,24);
+ let neck=ell(g,.28,.79,0,.19,.28,.18,feather,22);
+ let head=new THREE.Group();head.position.set(.35,.91,0);g.add(head);
+ ell(head,0,0,0,.20,.20,.18,feather,24);
+ for(const side of [-1,1]){
+  ell(head,.07,.04,side*.17,.075,.085,.035,mat(0xfffaf0),16);
+  ell(head,.09,.04,side*.198,.038,.05,.02,mat(0x282724),14);
+  ell(head,.10,.055,side*.21,.012,.015,.008,mat(0xffffff),8);
+ }
+ let bill=mesh(new THREE.ConeGeometry(.085,.20,10),beak,.22,-.07,0,head);bill.rotation.z=-Math.PI/2;
+ // Comb and wattle are compact and attached to the head.
+ for(let i=0;i<3;i++)ell(head,-.08+i*.075,.20+(i===1?.035:0),0,.065,.10,.065,comb,14);
+ ell(head,.12,-.20,0,.055,.105,.055,comb,14);
+ // Wings, layered flight feathers and tail fan.
+ for(const side of [-1,1]){
+  let wing=ell(g,-.10,.60,side*.27,.30,.19,.075,featherShade,20);wing.rotation.z=-.22;
+  for(let i=0;i<4;i++){let f=ell(g,-.30+i*.07,.53+i*.035,side*.31,.15,.055,.045,i%2?feather:featherShade,14);f.rotation.z=-.25;}
+ }
+ for(let i=0;i<5;i++){let f=ell(g,-.48-i*.035,.78+(i%2)*.07,(i-2)*.075,.23,.075,.065,i%2?feather:featherShade,14);f.rotation.z=.48;}
+ let legs=[];
+ for(const zz of [-.12,.12]){
+  let leg=new THREE.Group();leg.position.set(.02,.31,zz);g.add(leg);
+  mesh(new THREE.CylinderGeometry(.035,.04,.24,9),legMat,0,-.11,0,leg);
+  for(let j=-1;j<=1;j++)mesh(new THREE.CylinderGeometry(.022,.028,.12,7),legMat,.035+j*.045,-.23,.07,leg);
+  legs.push({g:leg});
+ }
+ g.scale.setScalar(s);g.userData={name:'دجاجة',type:'حيوان'};animals.push({g,phase:Math.random()*6,legs,head,kind:'chicken'});return g;
+}
+// Four species are deliberately separated within the paddock for clear silhouettes
+cow(4.0,-5.55,1.02);sheep(6.25,-5.45,1.00);goat(7.25,-7.05,.98);chicken(4.0,-7.65,1.02);chicken(5.05,-7.65,1.02);chicken(6.05,-7.65,1.02);
+
+
+// Import the supplied GLB assets and replace the old procedural placeholders.
+// Models are normalized to consistent real-world proportions and grounded at y=0.
+const gltfLoader = new GLTFLoader();
+const modelFiles = { cow: './farm3d_assets/cow.glb', sheep: './farm3d_assets/sheep.glb', goat: './farm3d_assets/goat.glb', chicken: './farm3d_assets/chicken.glb' };
+const modelHeights = { cow: 1.85, sheep: 1.35, goat: 1.48, chicken: 0.88 };
+let modelLoadCount = 0;
+function loadFarmAnimal(a) {
+  return new Promise((resolve, reject) => {
+    gltfLoader.load(modelFiles[a.kind], gltf => {
+      const model = gltf.scene;
+      model.updateMatrixWorld(true);
+      let bounds = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3(); bounds.getSize(size);
+      if (!Number.isFinite(size.y) || size.y < 0.001) { reject(new Error('Invalid model bounds: '+a.kind)); return; }
+      const scale = modelHeights[a.kind] / size.y;
+      model.scale.setScalar(scale);
+      model.updateMatrixWorld(true);
+      bounds = new THREE.Box3().setFromObject(model);
+      const center = new THREE.Vector3(); bounds.getCenter(center);
+      model.position.x -= center.x;
+      model.position.z -= center.z;
+      model.position.y -= bounds.min.y;
+      model.traverse(node => {
+        if (node.isMesh) {
+          node.castShadow = true;
+          node.receiveShadow = true;
+          if (node.material) {
+            node.material.side = THREE.DoubleSide;
+            if ('roughness' in node.material && node.material.roughness == null) node.material.roughness = .82;
+          }
+        }
+      });
+      // Keep the existing farm placement, focus buttons and camera system.
+      while (a.g.children.length) a.g.remove(a.g.children[0]);
+      a.g.scale.setScalar(1);
+      a.g.add(model);
+      a.tail = null; a.head = null; a.legs = [];
+      a.modelRoot = model;
+      resolve(a.kind);
+    }, undefined, reject);
+  });
+}
+const modelLoads = animals.filter((a, i, arr) => arr.findIndex(v => v.kind === a.kind) === i).map(loadFarmAnimal);
+Promise.allSettled(modelLoads).then(results => {
+  const failed = results.filter(r => r.status === 'rejected');
+  if (failed.length) {
+    document.getElementById('hint').textContent = 'تم تحميل بعض الحيوانات؛ تعذر تحميل '+failed.length+' موديل. تأكد من وجود مجلد farm3d_assets بجوار الملف.';
+    console.error('GLB load errors:', failed.map(x => x.reason));
+  } else {
+    // Apply the same loaded model to the three chicken display instances.
+    const chickenMain = animals.find(a => a.kind === 'chicken');
+    if (chickenMain) {
+      const template = chickenMain.modelRoot;
+      animals.filter(a => a.kind === 'chicken' && a !== chickenMain).forEach(a => {
+        while (a.g.children.length) a.g.remove(a.g.children[0]);
+        const clone = template.clone(true);
+        a.g.scale.setScalar(1); a.g.add(clone); a.modelRoot = clone;
+      });
+    }
+    document.getElementById('hint').textContent = 'تم تحميل موديلات GLB الأربعة داخل المزرعة • اختر حيواناً لعرضه';
+    show('تم دمج موديلات الحيوانات الأربعة بنجاح');
+  }
+});
+
+// V19: rebuilt animal silhouettes; all anatomy is authored directly in each species model.
+// V19 animal studio: isolate one complete model on a neutral turntable stage
+const studioStage=new THREE.Group();scene.add(studioStage);
+const stageMat=mat(0x91b96a),stageTop=mat(0xd5c58d),stageTrim=mat(0x6b8f42);
+mesh(new THREE.CylinderGeometry(3.0,3.15,.28,64),stageTrim,0,-.22,0,studioStage);
+mesh(new THREE.CylinderGeometry(2.94,2.94,.10,64),stageTop,0,-.04,0,studioStage);
+mesh(new THREE.TorusGeometry(2.72,.045,10,64),M.gold,0,.025,0,studioStage);
+studioStage.visible=false;
+let focusAnimal=null,studioMode=false,visibilitySnapshot=null;
+function enterAnimalStudio(kind){
+ const a=animals.find(v=>v.kind===kind);if(!a)return;
+ if(!studioMode){visibilitySnapshot=scene.children.map(o=>({o,visible:o.visible}));studioMode=true;}
+ for(const o of scene.children){if(o===hemi||o===sun||o===studioStage||o===a.g)o.visible=true;else o.visible=false;}
+ focusAnimal=a;studioStage.visible=true;
+ // Place the animal at the centre of the turntable, preserving its authored scale.
+ a.g.position.set(0,.10,0);a.g.rotation.y=0;
+ target.set(0,1.0,0);radius=5.2;azimuth=1.35;polar=1.18;updateCamera();
+ document.querySelectorAll('[data-animal]').forEach(b=>b.classList.toggle('active',b.dataset.animal===kind));
+ show('عرض '+a.g.userData.name+' — موديل محسّن • اسحب للتدوير 360°');
+}
+function exitAnimalStudio(){
+ if(!studioMode)return;
+ for(const item of visibilitySnapshot)item.o.visible=item.visible;
+ studioStage.visible=false;studioMode=false;focusAnimal=null;
+ // Restore animal placements and a useful full-farm view.
+ const homes={cow:[4.0,-5.55],sheep:[6.25,-5.45],goat:[7.25,-7.05],chicken:[4.0,-7.65]};
+ animals.forEach((a,i)=>{let h=homes[a.kind];if(a.kind==='chicken'){let chickens=animals.filter(v=>v.kind==='chicken');let n=chickens.indexOf(a);a.g.position.set(4.0+n*1.05,.04,-7.65);}else a.g.position.set(h[0],.04,h[1]);});
+ target.set(0,.55,-.4);radius=28;azimuth=3*Math.PI/4;polar=.88;updateCamera();
+ document.querySelectorAll('[data-animal]').forEach(b=>b.classList.remove('active'));show('رجعنا للمزرعة');
+}
+
+
+// Small lamps and decorative signposts
+function lamp(x,z){let g=group(x,.04,z);mesh(new THREE.CylinderGeometry(.055,.09,2.2,8),M.wood,0,1.1,0,g);let bulb=sph(0,2.3,0,.18,M.gold,g);let glow=new THREE.PointLight(0xffc777,0,6);glow.position.set(0,2.35,0);g.add(glow);farmLamps.push({bulb,light:glow});}lamp(-5,2);lamp(2,7);lamp(10,-3);lamp(-10,2);
+// A low stone border around the working farm, with corner markers
+for(let i=0;i<4;i++){let a=i*Math.PI/2;let x=Math.cos(a)*10.5,z=Math.sin(a)*8.5;sph(x,.14,z,.22,M.cream)}
+// Camera orbit, pan and pinch zoom
+function updateCamera(){let s=Math.sin(polar);camera.position.set(target.x+radius*s*Math.sin(azimuth),target.y+radius*Math.cos(polar),target.z+radius*s*Math.cos(azimuth));camera.lookAt(target)}updateCamera();let pointers=new Map(),lastX=0,lastY=0,lastDist=0;
+renderer.domElement.addEventListener('pointerdown',e=>{renderer.domElement.setPointerCapture(e.pointerId);pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});lastX=e.clientX;lastY=e.clientY;if(pointers.size===2){let a=[...pointers.values()];lastDist=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}});
+renderer.domElement.addEventListener('pointermove',e=>{if(!pointers.has(e.pointerId))return;pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});if(pointers.size===1){let dx=e.clientX-lastX,dy=e.clientY-lastY;azimuth-=dx*.006;polar=Math.max(.58,Math.min(1.28,polar+dy*.003));}else{let a=[...pointers.values()],d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);radius=Math.max(studioMode?2.8:9,Math.min(studioMode?8:48,radius-(d-lastDist)*.045));lastDist=d;}lastX=e.clientX;lastY=e.clientY;updateCamera()});function end(e){pointers.delete(e.pointerId)}renderer.domElement.addEventListener('pointerup',end);renderer.domElement.addEventListener('pointercancel',end);
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();renderer.domElement.addEventListener('click',e=>{mouse.x=e.clientX/innerWidth*2-1;mouse.y=-(e.clientY/innerHeight)*2+1;ray.setFromCamera(mouse,camera);let hits=ray.intersectObjects(scene.children,true);for(let h of hits){let o=h.object;while(o&&o!==scene&&!o.userData.name)o=o.parent;if(o&&o.userData.name){show(o.userData.name+' — تم تحديد العنصر');break}}});
+function show(t){let el=document.getElementById('toast');el.textContent=t;el.style.display='block';clearTimeout(show.t);show.t=setTimeout(()=>el.style.display='none',1800)}
+document.getElementById('zoomIn').onclick=()=>{radius=Math.max(studioMode?3.1:9,radius-(studioMode?.45:3));updateCamera()};document.getElementById('zoomOut').onclick=()=>{radius=Math.min(studioMode?8:48,radius+(studioMode?.45:3));updateCamera()};document.getElementById('home').onclick=()=>{if(studioMode){radius=5.2;azimuth=1.35;polar=1.18;target.set(0,1,0);}else{radius=28;azimuth=3*Math.PI/4;polar=.88;target.set(0,.55,-.4);}updateCamera()};document.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{if(b.dataset.tab==='الحيوانات'){enterAnimalStudio('cow');}else{if(studioMode)exitAnimalStudio();show('قسم '+b.dataset.tab+' — سيتم ربط وظائفه في مرحلة الأنظمة')}});document.querySelectorAll('[data-animal]').forEach(b=>b.onclick=()=>enterAnimalStudio(b.dataset.animal));document.getElementById('exitFocus').onclick=exitAnimalStudio;
+// Full 24-hour cycle, sky tint, directional lighting and farm lamps
+let gameHour=8,daySpeed=1,lastClock=performance.now();const clockBtn=document.getElementById('clock');clockBtn.onclick=()=>{daySpeed=daySpeed===1?3:daySpeed===3?6:1;show('سرعة مرور الوقت ×'+daySpeed)};
+function updateDayNight(dt){gameHour=(gameHour+dt*daySpeed/7600)%24;let daylight=Math.max(0,Math.sin((gameHour-6)/12*Math.PI)),night=1-daylight;let skyDay=new THREE.Color(0x9ddcf0),skyNight=new THREE.Color(0x17294b),sunset=new THREE.Color(0xf0a36b);let dusk=Math.max(0,1-Math.abs(gameHour-18)/2.2)*.7+Math.max(0,1-Math.abs(gameHour-6)/1.8)*.4;let sky=skyDay.clone().lerp(skyNight,Math.pow(night,.85)).lerp(sunset,dusk);scene.background.copy(sky);scene.fog.color.copy(sky);hemi.intensity=.28+daylight*1.42;sun.intensity=.12+daylight*2.05;sun.color.set(daylight>.25?0xffefd0:0x9bb8ff);let a=gameHour/24*Math.PI*2-Math.PI/2;sun.position.set(Math.cos(a)*22,Math.max(2,Math.sin(a)*17+8),12);farmLamps.forEach(l=>{l.light.intensity=night>.48?1.5:0;l.bulb.material.emissive=new THREE.Color(0xffb34e);l.bulb.material.emissiveIntensity=night>.48?1.15:0});clockBtn.textContent=(daylight>.55?'☀️ ':night>.6?'🌙 ':'🌅 ')+String(Math.floor(gameHour)).padStart(2,'0')+':'+String(Math.floor((gameHour%1)*60)).padStart(2,'0')+' • سرعة ×'+daySpeed;}
+let t=0;function animate(now=performance.now()){requestAnimationFrame(animate);let dt=Math.min(50,now-lastClock);lastClock=now;t+=dt*.001;updateDayNight(dt);blades.forEach(b=>b.rotation.z-=.009);animals.forEach((a,i)=>{a.g.position.y=((studioMode&&a===focusAnimal ? .10 : .04))+Math.sin(t*1.7+a.phase)*.018;a.g.rotation.y=Math.sin(t*.38+a.phase)*.045;if(a.tail)a.tail.rotation.z=-.55+Math.sin(t*3+a.phase)*.24;if(a.head)a.head.rotation.z=Math.sin(t*1.35+a.phase)*.035;if(a.legs)a.legs.forEach((l,j)=>{const limbObject=l.g||l;const diagonal=a.legs.length===4?[0,Math.PI,Math.PI,0][j]:j*Math.PI;if(limbObject&&limbObject.rotation)limbObject.rotation.z=Math.sin(t*2.8+a.phase+diagonal)*((studioMode&&a===focusAnimal)?.18:.075)});});cropPlants.forEach((p,i)=>{p.rotation.z=Math.sin(t*1.2+i)*.025});renderer.render(scene,camera)}animate();addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+})();
+</script></body></html>
